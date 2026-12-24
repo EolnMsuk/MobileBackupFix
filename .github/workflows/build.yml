@@ -1,0 +1,41 @@
+name: Build MobileBackupFix
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          brew install ldid dpkg
+
+      - name: Setup Theos
+        run: |
+          git clone --recursive https://github.com/theos/theos.git $HOME/theos
+          echo "THEOS=$HOME/theos" >> $GITHUB_ENV
+
+      - name: Download iOS 14.5 SDK
+        run: |
+          curl -L https://github.com/theos/sdks/archive/master.tar.gz | tar -xz -C $HOME/theos/sdks --strip-components=1 --wildcards "*/iPhoneOS14.5.sdk"
+
+      - name: Build .deb package
+        run: |
+          make package FINALPACKAGE=1 PREFIX="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/bin/"
+        env:
+          THEOS_DEVICE_IP: ""
+
+      - name: Upload .deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MobileBackupFix-deb
+          path: packages/*.deb
