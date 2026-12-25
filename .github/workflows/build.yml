@@ -25,14 +25,28 @@ jobs:
 
       - name: Setup Theos (roothide fork)
         run: |
-          git clone --recursive https://github.com/roothide/theos.git "$HOME/theos"
-          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          THEOS_DIR="$HOME/theos"
+          git clone --recursive https://github.com/roothide/theos.git "$THEOS_DIR"
+          echo "THEOS=$THEOS_DIR" >> "$GITHUB_ENV"
 
       - name: Download iOS 14.5 SDK
         run: |
-          mkdir -p /tmp/sdk "$THEOS/sdks"
-          curl -L https://github.com/theos/sdks/archive/master.tar.gz | tar -xz -C /tmp/sdk --strip-components=2 "sdks-master/iPhoneOS14.5.sdk"
-          mv /tmp/sdk/iPhoneOS14.5.sdk "$THEOS/sdks/"
+          THEOS_DIR="${THEOS:-$HOME/theos}"
+          mkdir -p /tmp/sdk "$THEOS_DIR/sdks"
+          curl -fsSL https://github.com/theos/sdks/archive/refs/heads/master.tar.gz -o /tmp/sdks.tar.gz \
+            || curl -fsSL https://github.com/theos/sdks/archive/refs/heads/main.tar.gz -o /tmp/sdks.tar.gz
+          tar -xzf /tmp/sdks.tar.gz -C /tmp/sdk
+          SDK_SRC="$(find /tmp/sdk -maxdepth 3 -type d -name 'iPhoneOS14.5.sdk' | head -n 1)"
+          if [ -z "$SDK_SRC" ]; then
+            echo "iPhoneOS14.5.sdk not found in archive. Available SDKs:"
+            find /tmp/sdk -maxdepth 3 -type d -name '*.sdk'
+            exit 1
+          fi
+          ditto "$SDK_SRC" "$THEOS_DIR/sdks/iPhoneOS14.5.sdk"
+
+      - name: Strip hardcoded PREFIX from Makefile
+        run: |
+          sed -i '' '/^export PREFIX = /d' Makefile
 
       - name: Build ${{ matrix.scheme }} .deb package
         run: |
