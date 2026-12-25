@@ -1,29 +1,19 @@
-name: Build MobileBackupFix (Ubuntu)
+name: Build MobileBackupFix
 
 on:
+  workflow_dispatch:
   push:
     branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
-  workflow_dispatch:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        scheme: [rootful, rootless, roothide]
-
+    runs-on: macos-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Linux build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            ca-certificates curl fakeroot git perl build-essential dpkg unzip tar xz-utils
+      - name: Install dependencies
+        run: brew install ldid dpkg
 
       - name: Setup Theos (roothide fork)
         run: |
@@ -31,56 +21,25 @@ jobs:
           git clone --recursive https://github.com/roothide/theos.git "$THEOS_DIR"
           echo "THEOS=$THEOS_DIR" >> "$GITHUB_ENV"
 
-      - name: Install Linux iOS toolchain
-        env:
-          IOS_TOOLCHAIN_URL: ${{ vars.IOS_TOOLCHAIN_URL }}
-        run: |
-          if [ -z "$IOS_TOOLCHAIN_URL" ]; then
-            echo "Set repository variable IOS_TOOLCHAIN_URL to a valid Linux iOS toolchain archive (.tar.gz or .tar.xz)."
-            exit 1
-          fi
-          THEOS_DIR="${THEOS:-$HOME/theos}"
-          mkdir -p "$THEOS_DIR/toolchain" /tmp/toolchain
-          curl -fsSL "$IOS_TOOLCHAIN_URL" -o /tmp/toolchain/archive
-          tar -xf /tmp/toolchain/archive -C /tmp/toolchain
-          TOOLCHAIN_BIN="$(find /tmp/toolchain -type f -name 'clang' -printf '%h\n' | head -n 1)"
-          if [ -z "$TOOLCHAIN_BIN" ]; then
-            echo "No clang binary found in extracted toolchain."
-            exit 1
-          fi
-          mv /tmp/toolchain/* "$THEOS_DIR/toolchain/" 2>/dev/null || true
-          FOUND_BIN="$(find "$THEOS_DIR/toolchain" -type f -name 'clang' -printf '%h\n' | head -n 1)"
-          echo "$FOUND_BIN" >> "$GITHUB_PATH"
-
-      - name: Download iOS 16.5 SDK
+      - name: Download iOS 14.5 SDK
         run: |
           THEOS_DIR="${THEOS:-$HOME/theos}"
-          SDK_NAME="iPhoneOS16.5.sdk"
+          SDK_NAME="iPhoneOS14.5.sdk"
           mkdir -p /tmp/sdk "$THEOS_DIR/sdks"
-          git clone --depth 1 https://github.com/theos/sdks.git /tmp/sdks
-          if [ ! -d "/tmp/sdks/$SDK_NAME" ]; then
-            echo "$SDK_NAME not found. Available SDKs:"
-            ls -la /tmp/sdks
-            exit 1
-          fi
-          cp -R "/tmp/sdks/$SDK_NAME" "$THEOS_DIR/sdks/"
+          curl -fsSL "https://github.com/theos/sdks/releases/download/master-146e41f/${SDK_NAME}.tar.xz" -o /tmp/sdk.tar.xz
+          tar -xf /tmp/sdk.tar.xz -C "$THEOS_DIR/sdks"
+          test -d "$THEOS_DIR/sdks/$SDK_NAME"
 
       - name: Strip hardcoded PREFIX from Makefile
-        run: |
-          sed -i '/^export PREFIX = /d' Makefile
+        run: sed -i '' '/^export PREFIX = /d' Makefile
 
-      - name: Build ${{ matrix.scheme }} .deb package
-        run: |
-          if [ "${{ matrix.scheme }}" = "rootful" ]; then
-            make package FINALPACKAGE=1 SDKVERSION=16.5
-          else
-            make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME="${{ matrix.scheme }}" SDKVERSION=16.5
-          fi
+      - name: Build rootless .deb package
+        run: make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
         env:
           THEOS_DEVICE_IP: ""
 
-      - name: Upload ${{ matrix.scheme }} .deb artifact
+      - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MobileBackupFix-${{ matrix.scheme }}-linux-deb
+          name: MobileBackupFix-rootless-deb
           path: packages/*.deb
