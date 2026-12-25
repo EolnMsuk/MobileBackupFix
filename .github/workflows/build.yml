@@ -32,25 +32,25 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/sdk "$THEOS/sdks"
-          SDK_URL="https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz"
+          SDK_NAME="iPhoneOS16.5.sdk"
+          RELEASE_ASSET_URL="https://github.com/theos/sdks/releases/download/master-146e41f/${SDK_NAME}.tar.xz"
 
-          if curl -fsSL "$SDK_URL" -o /tmp/sdk/iPhoneOS16.5.sdk.tar.xz; then
-            tar -xJf /tmp/sdk/iPhoneOS16.5.sdk.tar.xz -C /tmp/sdk
+          if curl -fsSL "$RELEASE_ASSET_URL" -o "/tmp/sdk/${SDK_NAME}.tar.xz"; then
+            tar -xJf "/tmp/sdk/${SDK_NAME}.tar.xz" -C /tmp/sdk
           else
-            echo "Release asset download failed; checking master archive layout..."
+            echo "Release asset not found; falling back to master archive..."
             curl -fsSL https://github.com/theos/sdks/archive/master.tar.gz -o /tmp/sdk/sdks.tar.gz
-            tar -tzf /tmp/sdk/sdks.tar.gz | head -n 30
-            tar -xzf /tmp/sdk/sdks.tar.gz -C /tmp/sdk --strip-components=2 "sdks-master/iPhoneOS16.5.sdk" || true
+            tar -xzf /tmp/sdk/sdks.tar.gz -C /tmp/sdk --strip-components=2 "sdks-master/${SDK_NAME}" || true
           fi
 
-          if [ ! -d /tmp/sdk/iPhoneOS16.5.sdk ]; then
-            FOUND_SDK="$(find /tmp/sdk -maxdepth 3 -type d -name 'iPhoneOS16.5.sdk' | head -n 1 || true)"
+          if [ ! -d "/tmp/sdk/${SDK_NAME}" ]; then
+            FOUND_SDK="$(find /tmp/sdk -maxdepth 3 -type d -name "${SDK_NAME}" | head -n 1 || true)"
             test -n "$FOUND_SDK"
-            mv "$FOUND_SDK" /tmp/sdk/iPhoneOS16.5.sdk
+            mv "$FOUND_SDK" "/tmp/sdk/${SDK_NAME}"
           fi
 
-          rm -rf "$THEOS/sdks/iPhoneOS16.5.sdk"
-          mv /tmp/sdk/iPhoneOS16.5.sdk "$THEOS/sdks/"
+          rm -rf "$THEOS/sdks/${SDK_NAME}"
+          mv "/tmp/sdk/${SDK_NAME}" "$THEOS/sdks/"
           ls -la "$THEOS/sdks"
 
       - name: Select Xcode toolchain
@@ -63,10 +63,16 @@ jobs:
 
       - name: Build ${{ matrix.scheme }} .deb package
         run: |
+          COMMON_ARGS=(
+            FINALPACKAGE=1
+            SDKVERSION=16.5
+            TARGET=iphone:clang:16.5:15.0
+            PREFIX="$TOOLCHAIN_BIN/"
+          )
           if [ "${{ matrix.scheme }}" = "rootful" ]; then
-            make package FINALPACKAGE=1 SDKVERSION=16.5 TARGET=iphone:clang:16.5:15.0 PREFIX="$TOOLCHAIN_BIN/"
+            make package "${COMMON_ARGS[@]}"
           else
-            make package FINALPACKAGE=1 SDKVERSION=16.5 TARGET=iphone:clang:16.5:15.0 THEOS_PACKAGE_SCHEME="${{ matrix.scheme }}" PREFIX="$TOOLCHAIN_BIN/"
+            make package "${COMMON_ARGS[@]}" THEOS_PACKAGE_SCHEME="${{ matrix.scheme }}"
           fi
         env:
           THEOS_DEVICE_IP: ""
