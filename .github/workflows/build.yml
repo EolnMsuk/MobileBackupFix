@@ -29,20 +29,21 @@ jobs:
           git clone --recursive https://github.com/roothide/theos.git "$THEOS_DIR"
           echo "THEOS=$THEOS_DIR" >> "$GITHUB_ENV"
 
-      - name: Download iOS 14.5 SDK
+      - name: Download iOS 16.5 SDK
         run: |
           THEOS_DIR="${THEOS:-$HOME/theos}"
+          SDK_NAME="iPhoneOS16.5.sdk"
           mkdir -p /tmp/sdk "$THEOS_DIR/sdks"
           curl -fsSL https://github.com/theos/sdks/archive/refs/heads/master.tar.gz -o /tmp/sdks.tar.gz \
             || curl -fsSL https://github.com/theos/sdks/archive/refs/heads/main.tar.gz -o /tmp/sdks.tar.gz
           tar -xzf /tmp/sdks.tar.gz -C /tmp/sdk
-          SDK_SRC="$(find /tmp/sdk -maxdepth 3 -type d -name 'iPhoneOS14.5.sdk' | head -n 1)"
+          SDK_SRC="$(find /tmp/sdk -maxdepth 3 -type d -name "$SDK_NAME" | head -n 1)"
           if [ -z "$SDK_SRC" ]; then
-            echo "iPhoneOS14.5.sdk not found in archive. Available SDKs:"
+            echo "$SDK_NAME not found in archive. Available SDKs:"
             find /tmp/sdk -maxdepth 3 -type d -name '*.sdk'
             exit 1
           fi
-          ditto "$SDK_SRC" "$THEOS_DIR/sdks/iPhoneOS14.5.sdk"
+          ditto "$SDK_SRC" "$THEOS_DIR/sdks/$SDK_NAME"
 
       - name: Strip hardcoded PREFIX from Makefile
         run: |
@@ -51,9 +52,9 @@ jobs:
       - name: Build ${{ matrix.scheme }} .deb package
         run: |
           if [ "${{ matrix.scheme }}" = "rootful" ]; then
-            make package FINALPACKAGE=1
+            make package FINALPACKAGE=1 SDKVERSION=16.5
           else
-            make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME="${{ matrix.scheme }}"
+            make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME="${{ matrix.scheme }}" SDKVERSION=16.5
           fi
         env:
           THEOS_DEVICE_IP: ""
