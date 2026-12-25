@@ -1,4 +1,4 @@
-name: Build MobileBackupFix (All Schemes)
+name: Build MobileBackupFix (iOS 15+)
 
 on:
   push:
@@ -28,18 +28,45 @@ jobs:
           git clone --recursive https://github.com/roothide/theos.git "$HOME/theos"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
 
-      - name: Download iOS 14.5 SDK
+      - name: Download iOS 16.5 SDK
         run: |
+          set -euo pipefail
           mkdir -p /tmp/sdk "$THEOS/sdks"
-          curl -L https://github.com/theos/sdks/archive/master.tar.gz | tar -xz -C /tmp/sdk --strip-components=2 "sdks-master/iPhoneOS14.5.sdk"
-          mv /tmp/sdk/iPhoneOS14.5.sdk "$THEOS/sdks/"
+          SDK_URL="https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz"
+
+          if curl -fsSL "$SDK_URL" -o /tmp/sdk/iPhoneOS16.5.sdk.tar.xz; then
+            tar -xJf /tmp/sdk/iPhoneOS16.5.sdk.tar.xz -C /tmp/sdk
+          else
+            echo "Release asset download failed; checking master archive layout..."
+            curl -fsSL https://github.com/theos/sdks/archive/master.tar.gz -o /tmp/sdk/sdks.tar.gz
+            tar -tzf /tmp/sdk/sdks.tar.gz | head -n 30
+            tar -xzf /tmp/sdk/sdks.tar.gz -C /tmp/sdk --strip-components=2 "sdks-master/iPhoneOS16.5.sdk" || true
+          fi
+
+          if [ ! -d /tmp/sdk/iPhoneOS16.5.sdk ]; then
+            FOUND_SDK="$(find /tmp/sdk -maxdepth 3 -type d -name 'iPhoneOS16.5.sdk' | head -n 1 || true)"
+            test -n "$FOUND_SDK"
+            mv "$FOUND_SDK" /tmp/sdk/iPhoneOS16.5.sdk
+          fi
+
+          rm -rf "$THEOS/sdks/iPhoneOS16.5.sdk"
+          mv /tmp/sdk/iPhoneOS16.5.sdk "$THEOS/sdks/"
+          ls -la "$THEOS/sdks"
+
+      - name: Select Xcode toolchain
+        run: |
+          DEVELOPER_DIR="$(xcode-select -p)"
+          TOOLCHAIN_BIN="$(xcrun --find clang | xargs dirname)"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          echo "TOOLCHAIN_BIN=$TOOLCHAIN_BIN" >> "$GITHUB_ENV"
+          echo "Using toolchain: $TOOLCHAIN_BIN"
 
       - name: Build ${{ matrix.scheme }} .deb package
         run: |
           if [ "${{ matrix.scheme }}" = "rootful" ]; then
-            make package FINALPACKAGE=1
+            make package FINALPACKAGE=1 SDKVERSION=16.5 TARGET=iphone:clang:16.5:15.0 PREFIX="$TOOLCHAIN_BIN/"
           else
-            make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME="${{ matrix.scheme }}"
+            make package FINALPACKAGE=1 SDKVERSION=16.5 TARGET=iphone:clang:16.5:15.0 THEOS_PACKAGE_SCHEME="${{ matrix.scheme }}" PREFIX="$TOOLCHAIN_BIN/"
           fi
         env:
           THEOS_DEVICE_IP: ""
@@ -47,5 +74,5 @@ jobs:
       - name: Upload ${{ matrix.scheme }} .deb artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MobileBackupFix-${{ matrix.scheme }}-deb
+          name: MobileBackupFix-${{ matrix.scheme }}-ios15-deb
           path: packages/*.deb
