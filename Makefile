@@ -1,7 +1,7 @@
 ARCHS = arm64 arm64e
 INSTALL_TARGET_PROCESSES = backupd BackupAgent2
-export SDKVERSION = 16.5
-export TARGET = iphone:clang:16.5:15.0
+export SDKVERSION = 14.5
+export PREFIX = $(THEOS)/toolchain/Xcode16.xctoolchain/usr/bin/
 
 include $(THEOS)/makefiles/common.mk
 
